@@ -1,0 +1,33 @@
+# CareFlow ve n8n için örnek yapılandırma. Konteyner kurulumu henüz doğrulanmadı.
+# n8n iş akışları uygulamaya http://app:8000 adresinden ulaşır.
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      - DB_YOLU=/veri/clinic.db   # .env'deki göreli yolu ezer; veri kalıcı birimde durur
+      # Konteynerde istek 127.0.0.1'den gelmez; anahtarsız API açılmasın diye zorunlu.
+      - PANEL_TOKEN=${PANEL_TOKEN:?PANEL_TOKEN .env dosyasinda tanimli olmali}
+    ports:
+      - "8000:8000"
+    volumes:
+      - klinik_veri:/veri
+  n8n:
+    image: n8nio/n8n
+    ports:
+      - "5678:5678"
+    environment:
+      - GENERIC_TIMEZONE=Europe/Istanbul
+      - TZ=Europe/Istanbul
+    volumes:
+      - n8n_veri:/home/node/.n8n
+    depends_on:
+      - app
+  # Veriyi makineden çıkarmayan yerel model istenirse:
+  # ollama:
+  #   image: ollama/ollama
+  #   volumes:
+  #     - ollama_veri:/root/.ollama
+volumes:
+  klinik_veri:
+  n8n_veri:

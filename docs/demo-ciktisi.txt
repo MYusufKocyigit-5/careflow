@@ -1,0 +1,36 @@
+CareFlow · Hasta iletişimi senaryosu · 8 Aralık 2026 · sentetik veri · çevrimdışı
+
+ # zaman       kanal    dil niyet                    acil.  maskelenen     sonuç
+----------------------------------------------------------------------------------------------------------------------------------
+ 1 07.12 12:30 whatsapp tr  randevu                  normal -              taslak #1 onayda · kaynak randevu-sureci#1 + aydınlatma (dry-run)
+ 2 08.12 08:42 whatsapp tr  fiyat                    normal -              taslak #2 onayda · kaynak fiyat-politikasi#1 + aydınlatma (dry-run)
+ 3 08.12 09:05 whatsapp en  randevu                  normal -              taslak #3 onayda · kaynak randevu-sureci#1 + aydınlatma (dry-run)
+ 4 08.12 09:30 whatsapp ar  fiyat                    normal -              taslak #4 onayda · kaynak fiyat-politikasi#2 + aydınlatma (dry-run)
+ 5 08.12 10:10 whatsapp fr  islem_bilgisi            normal -              taslak #5 onayda · kaynak islem-bilgisi#2 + aydınlatma (dry-run)
+ 6 08.12 10:45 whatsapp ru  fotograf_degerlendirme   normal -              taslak #6 onayda · kaynak ameliyat-oncesi#1 + aydınlatma (dry-run)
+ 7 08.12 11:20 whatsapp tr  randevu                  normal TC_NO,TELEFON  taslak #7 onayda · kaynak randevu-sureci#1 + aydınlatma (dry-run)
+ 8 08.12 12:00 whatsapp en  ameliyat_sonrasi_sikayet acil   -              KIRMIZI BAYRAK: model çağrılmadı, taslak yok, yükseltme listesine alındı, 112 cümlesi (dry-run)
+ 9 08.12 13:15 form     tr  islem_bilgisi            normal -              taslak #8 onayda · kaynak islem-bilgisi#3
+10 08.12 14:00 whatsapp ru  ameliyat_sonrasi_sikayet yuksek -              taslak #9 onayda · kaynak ameliyat-sonrasi#1 + aydınlatma (dry-run)
+11 08.12 14:00 whatsapp -   -                        -      -              aynı mesaj kimliği: atlandı (idempotent)
+12 08.12 16:30 whatsapp fr  ameliyat_sonrasi_sikayet acil   -              KIRMIZI BAYRAK: model çağrılmadı, taslak yok, yükseltme listesine alındı, 112 cümlesi (dry-run)
+
+Maskeleme örneği (7. satırdaki mesaj):
+  ham (yalnız yerel DB): Randevu için TC kimlik numaram 99999999990, telefonum +44 7700 900006
+  maskeli (dışarı giden): Randevu için TC kimlik numaram [TC_NO], telefonum [TELEFON]
+
+Personel adımları:
+  09:03 mesaj 2: taslak onaylandi -> WhatsApp dry-run
+  09:12 mesaj 3: taslak onaylandi -> WhatsApp dry-run
+  09:41 mesaj 4: taslak duzenlendi -> WhatsApp dry-run
+  11:31 mesaj 7: taslak onaylandi -> WhatsApp dry-run
+  13:35 mesaj 1: serbest metin ENGELLENDİ (son mesaj 24 saatten eski) -> şablon 'yeniden_iletisim' dry-run
+  13:40 mesaj 9: serbest metin ENGELLENDİ (kişi WhatsApp'tan hiç yazmadı) -> şablon 'form_karsilama' dry-run
+  14:09 mesaj 10: taslak onaylandi -> WhatsApp dry-run
+  15:00 lead 2: aşama -> operasyon (op. tarihi 01.12) · Notion dry-run (yalnız baş harf, aşama, kanal ve kayıt no)
+  15:01 n8n /api/takip/bugun -> [(2, 'takip_7_gun')]
+
+17:00 SLA bekçisi (15 dk, mesai içi): 4 ihlal -> lead 5 (+395 dk), lead 6 (+360 dk), lead 8 (+285 dk, yükseltilmiş), lead 11 (+15 dk, yükseltilmiş)
+17:00 n8n /api/yukseltmeler/bekleyen: 2 hasta -> lead 8 (300 dk), lead 11 (30 dk)
+17:00 /api/metrikler: açık lead 11 · onay bekleyen 2 · medyan ilk yanıt 11.0 dk · doktora yükseltme 2 · dry-run gönderim 26 · sağlayıcı düşüşü 0
+       aşamalar: {'yeni': 4, 'yanitlandi': 6, 'operasyon': 1}

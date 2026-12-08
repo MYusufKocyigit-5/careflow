@@ -1,0 +1,88 @@
+{
+  "name": "CareFlow · Günlük rapor (09:00)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "c0eac142-b536-5ac1-ad5b-5945e6251067",
+      "name": "Her gün 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://app:8000/api/metrikler",
+        "options": {}
+      },
+      "id": "d2b0f931-39a5-5ffd-bf6f-f17314a1866f",
+      "name": "Metrikleri al",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "otomasyon@careflow.example",
+        "toEmail": "ekip@careflow.example",
+        "subject": "=Günlük hasta iletişim raporu {{ $now.toFormat('dd.MM.yyyy') }}",
+        "emailFormat": "text",
+        "text": "=Açık lead: {{ $json.acik_lead }}\nOnay bekleyen taslak: {{ $json.onay_bekleyen_taslak }}\nMedyan ilk yanıt (dk): {{ $json.medyan_ilk_yanit_dk }}\nDoktora yükseltme: {{ $json.doktora_yukseltme }}\nOtomasyon hatası: {{ $json.otomasyon_hatasi }}\nSağlayıcı düşüşü: {{ $json.saglayici_dususu }}\nAşamalar: {{ JSON.stringify($json.asama_dagilimi) }}",
+        "options": {}
+      },
+      "id": "cb45d604-ad89-545e-b436-11eb712f061a",
+      "name": "E-posta gönder",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        440,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Her gün 09:00": {
+      "main": [
+        [
+          {
+            "node": "Metrikleri al",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Metrikleri al": {
+      "main": [
+        [
+          {
+            "node": "E-posta gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "not": "CareFlow · sentetik senaryo için örnek iş akışı · n8n'de çalıştırılarak denenmedi"
+  }
+}

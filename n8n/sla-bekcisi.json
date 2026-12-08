@@ -1,0 +1,218 @@
+{
+  "name": "CareFlow · SLA ve yükseltme bekçisi (10 dk)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "ec66ab28-14cb-5b1c-89b7-21e4eee17059",
+      "name": "Her 10 dakika",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://app:8000/api/sla/ihlaller",
+        "options": {}
+      },
+      "id": "19114800-7a61-584f-9263-9133ba36c392",
+      "name": "SLA ihlallerini al",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "26938684-2f25-5783-8196-137c483c59de",
+              "leftValue": "={{ $json.sayi }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1e95f2ab-2afe-5e67-ae55-59a79ec901c5",
+      "name": "İhlal var mı?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "SOHBET_KIMLIGINI_YAZIN",
+        "text": "=SLA uyarısı: {{ $json.sayi }} hasta 15 dakikadan uzun süredir ilk yanıt bekliyor. Lead no: {{ $json.ihlaller.map(i => i.lead_id + (i.yukseltildi ? ' (doktora yükseltildi)' : '')).join(', ') }}",
+        "additionalFields": {}
+      },
+      "id": "241b8a1a-0904-5a9b-8162-09de8223e159",
+      "name": "Telegram bildirimi",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://app:8000/api/yukseltmeler/bekleyen",
+        "options": {}
+      },
+      "id": "79ac0d7c-57fb-5902-b7c6-89ca2534d87a",
+      "name": "Bekleyen yükseltmeleri al",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "0845b1d4-ca0a-5de5-baf4-b516c3476b26",
+              "leftValue": "={{ $json.sayi }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1bae71c7-c574-5d18-a006-b01173cbea6d",
+      "name": "Yükseltme var mı?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "SOHBET_KIMLIGINI_YAZIN",
+        "text": "=ACİL: {{ $json.sayi }} hasta doktora yükseltildi ve henüz ele alınmadı. Panelden bakın. Lead no: {{ $json.yukseltmeler.map(y => y.lead_id + ' (' + y.bekleme_dk + ' dk)').join(', ') }}",
+        "additionalFields": {}
+      },
+      "id": "a68214ec-1c04-5d13-8280-c8ffc6fe53f0",
+      "name": "Telegram: doktora yükseltme",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        500
+      ]
+    }
+  ],
+  "connections": {
+    "Her 10 dakika": {
+      "main": [
+        [
+          {
+            "node": "SLA ihlallerini al",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Bekleyen yükseltmeleri al",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SLA ihlallerini al": {
+      "main": [
+        [
+          {
+            "node": "İhlal var mı?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "İhlal var mı?": {
+      "main": [
+        [
+          {
+            "node": "Telegram bildirimi",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Bekleyen yükseltmeleri al": {
+      "main": [
+        [
+          {
+            "node": "Yükseltme var mı?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yükseltme var mı?": {
+      "main": [
+        [
+          {
+            "node": "Telegram: doktora yükseltme",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "not": "CareFlow · sentetik senaryo için örnek iş akışı · n8n'de çalıştırılarak denenmedi"
+  }
+}

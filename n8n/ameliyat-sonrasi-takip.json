@@ -1,0 +1,133 @@
+{
+  "name": "CareFlow · Ameliyat sonrası takip (1./7./30. gün)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            }
+          ]
+        }
+      },
+      "id": "e6a8ff9f-c892-5e85-a997-004a3dae9714",
+      "name": "Her gün 10:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://app:8000/api/takip/bugun",
+        "options": {}
+      },
+      "id": "9837787d-1826-55a3-b81b-9f25e232a641",
+      "name": "Bugünkü takipler",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "2747c8a3-3d4f-5cae-9638-bf07a5d731a7",
+              "leftValue": "={{ $json.lead_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b4301747-2784-519d-8af4-90f67d7bd6e3",
+      "name": "Takip kaydı mı?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://app:8000/api/leadler/{{ $json.lead_id }}/sablon",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"personel\": \"n8n\", \"sablon\": \"{{ $json.sablon }}\" }",
+        "options": {}
+      },
+      "id": "05fe8f2e-d7b8-5e3a-9024-b2c7037a67cc",
+      "name": "Şablon mesajı tetikle",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Her gün 10:00": {
+      "main": [
+        [
+          {
+            "node": "Bugünkü takipler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bugünkü takipler": {
+      "main": [
+        [
+          {
+            "node": "Takip kaydı mı?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Takip kaydı mı?": {
+      "main": [
+        [
+          {
+            "node": "Şablon mesajı tetikle",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "not": "CareFlow · sentetik senaryo için örnek iş akışı · n8n'de çalıştırılarak denenmedi"
+  }
+}

@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareFlow · Bir hasta iletişimi günü</title>
+<meta name="description" content="CareFlow'un sentetik senaryosunda çok dilli mesajlar, personel onayı ve öncelikli inceleme akışı.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* CareFlow görsel anlatımı:
+   Zemin #f5f2ea kâğıt, metin #1c211f mürekkep, tek vurgu #0d5560 (taslak → onay yolu).
+   #b42318 yalnız kırmızı bayrak, amber #a15c07 yalnız "şablon zorunlu", gri #8a8f8b yalnız "atlandı".
+   Gövde IBM Plex Sans, saat/etiket IBM Plex Mono. Grup içi .5-.75rem, bölümler arası 4rem.
+   Kurgu: metro hattı (dört şerit) + teknik veri sayfası (etiketli alanlar). Hareket yok.
+   Tüm rakamlar docs/demo-ciktisi.txt'ten. */
+:root{--bg:#f5f2ea;--ink:#1c211f;--mute:#555d59;--line:#c9c4b6;--acc:#0d5560;--red:#b42318;--amb:#a15c07;--gry:#8a8f8b;--box:#fbf9f3}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 1rem/1.6 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:break-word}
+a{color:var(--acc);text-underline-offset:.2em}
+a:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+.wrap{max-width:74rem;margin:0 auto;padding:2rem 1.25rem 3rem}
+.mono,.lbl{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace}
+.lbl{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);font-weight:500}
+h1{font-size:clamp(1.35rem,3.6vw,2rem);line-height:1.25;margin:.25rem 0 .5rem;font-weight:600;max-width:52rem}
+.alt{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:.85rem;color:var(--mute);margin:0}
+h2{font-size:1.3rem;line-height:1.35;margin:.25rem 0 .5rem;font-weight:600}
+p{margin:0 0 .75rem}
+header{padding-bottom:.25rem}
+.lead{font-size:1.1rem;max-width:46rem;margin:0}
+section{margin-top:3.5rem}
+.bolum{border-top:2px solid var(--ink);padding-top:.75rem}
+
+/* Bölüm 1: günün haritası */
+.harita svg{display:block;width:100%;height:auto;margin-top:.75rem}
+.harita text{font-family:"IBM Plex Sans",system-ui,sans-serif}
+.harita .m{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace}
+.liste{display:none;list-style:none;margin:.75rem 0 0;padding:0}
+.liste li{display:grid;grid-template-columns:3.4rem 1fr;gap:0 .75rem;padding:.55rem 0 .55rem .75rem;border-left:4px solid var(--c);border-bottom:1px solid var(--line)}
+.liste .saat{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:.85rem;padding-top:.1rem}
+.liste .yol{display:block;font-size:.8rem;color:var(--c);font-weight:500}
+.liste .dil{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:.75rem;border:1px solid var(--ink);padding:0 .25rem;margin-right:.35rem}
+.gunsonu{display:grid;grid-template-columns:auto repeat(5,1fr);border-top:2px solid var(--ink);border-bottom:1px solid var(--line);margin-top:.75rem}
+.gunsonu>div{padding:.6rem .75rem;border-left:1px solid var(--line)}
+.gunsonu>div:first-child{border-left:0;padding-left:0}
+.gunsonu dt{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.gunsonu dd{margin:0;font-size:1.6rem;font-weight:600;line-height:1.2}
+.gunsonu dd small{font-size:.85rem;font-weight:400;color:var(--mute)}
+.dipnot{font-size:.85rem;color:var(--mute);margin-top:.5rem}
+
+/* Bölüm 2: sahneler */
+.sahne{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1.25rem 2rem;margin-top:2.5rem;align-items:start}
+.sahne h3{font-size:1.15rem;margin:.1rem 0 .5rem;font-weight:600}
+.kirp{position:relative;overflow:hidden;border:1px solid var(--ink);background:#fff}
+.kirp img{display:block;width:100%;height:auto}
+.isaret{position:absolute;width:1.75rem;height:1.75rem;margin:-.875rem 0 0 -.875rem;border-radius:50%;background:var(--ink);color:var(--bg);font:500 .9rem/1.75rem "IBM Plex Mono",ui-monospace,Consolas,monospace;text-align:center;box-shadow:0 0 0 3px #fff}
+.sahne.kirmizi .isaret{background:var(--red)}
+.ana{font-size:1.05rem;border-left:3px solid var(--acc);padding-left:.75rem}
+.sahne.kirmizi .ana{border-left-color:var(--red)}
+.sahne ol{list-style:none;margin:1rem 0 0;padding:0;counter-reset:n}
+.sahne ol li{counter-increment:n;display:grid;grid-template-columns:1.75rem 1fr;gap:.6rem;padding:.5rem 0;border-top:1px solid var(--line);font-size:.95rem}
+.sahne ol li::before{content:counter(n);width:1.5rem;height:1.5rem;border-radius:50%;background:var(--ink);color:var(--bg);font:500 .8rem/1.5rem "IBM Plex Mono",ui-monospace,Consolas,monospace;text-align:center;margin-top:.1rem}
+.sahne.kirmizi ol li::before{background:var(--red)}
+.ceviri{font-size:.8rem;color:var(--mute)}
+
+/* Bölüm 3 */
+.kapanis{margin:3.5rem 0 1rem;border:1px solid var(--ink);background:var(--box);padding:.9rem 1rem;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;justify-content:space-between;align-items:baseline}
+.kapanis p{margin:0}
+
+/* Parça görünümü (PNG üretimi için): ?parca=kapak | sahne-1 | sahne-2 | sahne-3 */
+body[data-parca] main>*,body[data-parca] .kapanis{display:none}
+body[data-parca^="sahne"] header{display:none}
+body[data-parca="kapak"] #gun{display:block;margin-top:1.25rem}
+body[data-parca="kapak"] #gun>.lbl,body[data-parca="kapak"] #gun>h2,body[data-parca="kapak"] #gun>.giris{display:none}
+body[data-parca="kapak"] h1{font-size:2.3rem;max-width:none}
+body[data-parca="kapak"] .alt{font-size:1.25rem}
+body[data-parca="kapak"] .gunsonu dt{font-size:1.05rem}
+body[data-parca="kapak"] .gunsonu dd{font-size:2.6rem}
+body[data-parca="kapak"] .gunsonu dd small{font-size:1.3rem}
+body[data-parca="kapak"] .dipnot{font-size:1.15rem}
+body[data-parca="kapak"] .wrap{max-width:none;padding:1.75rem 2.5rem 1rem}
+body[data-parca^="sahne"] #sahneler{display:block;margin-top:0}
+body[data-parca^="sahne"] #sahneler>.sahne,body[data-parca^="sahne"] #sahneler>.bolum{display:none}
+body[data-parca="sahne-1"] #sahneler>#sahne-1,body[data-parca="sahne-2"] #sahneler>#sahne-2,body[data-parca="sahne-3"] #sahneler>#sahne-3{display:grid;margin-top:0}
+body[data-parca^="sahne"] .wrap{max-width:none;padding:2rem 2.5rem}
+body[data-parca^="sahne"] .sahne{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+
+@media (max-width:760px){
+  .wrap{padding:1.25rem 1rem 2.5rem}
+  .harita svg{display:none}
+  .liste{display:block}
+  .gunsonu{grid-template-columns:1fr 1fr}
+  .gunsonu>div{border-left:0;border-top:1px solid var(--line);padding-left:0}
+  .gunsonu>div:first-child{grid-column:1/-1;border-top:0}
+  .sahne{grid-template-columns:1fr}
+  .isaret{width:1.25rem;height:1.25rem;margin:-.625rem 0 0 -.625rem;font-size:.7rem;line-height:1.25rem;box-shadow:0 0 0 2px #fff}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <p class="lbl" style="text-transform:none">CareFlow</p>
+  <h1>Bir hasta mesajı ekibin önüne nasıl geliyor?</h1>
+  <p class="alt">8 Aralık senaryosu · Yalnız sentetik veri · Bağımsız teknik portföy projesi</p>
+</header>
+
+<main>
+<section id="gun" class="bolum harita" aria-labelledby="gun-baslik">
+  <h2 id="gun-baslik">Gelen mesajların izlediği yol · 08:00–17:00</h2>
+  <p class="giris">8 Aralık'ta 11 mesaj geliyor; biri aynı mesajın ikinci kez gelmesi. Bir hasta da dünden yanıtsız kalmış. Beş dildeki bu mesajların WhatsApp ve web formu üzerinden izlediği yol gösteriliyor.</p>
+  <svg id="harita-svg" viewBox="0 0 1000 515" role="img" aria-labelledby="gun-baslik"></svg>
+  <ol class="liste" id="harita-liste" aria-label="Günün mesajları, saat sırasıyla"></ol>
+  <dl class="gunsonu" aria-label="Günün sonu, 17:00">
+    <div><dt>Gün sonu</dt><dd class="mono">17:00</dd></div>
+    <div><dt>Açık hasta kaydı</dt><dd>11</dd></div>
+    <div><dt>Onay bekleyen taslak</dt><dd>2</dd></div>
+    <div><dt>Medyan ilk yanıt</dt><dd>11 <small>dk</small></dd></div>
+    <div><dt>Doktora yükseltme</dt><dd>2</dd></div>
+    <div><dt>15 dk hedefi aşılan</dt><dd>4</dd></div>
+  </dl>
+  <p class="dipnot">Rakamlar sentetik senaryonun 17:00 ölçümünden: açık hasta kaydı henüz kapanmamış 11 kişi (4 yeni, 6 yanıtlandı, 1 operasyonda), 15 dk hedefi aşılan ise mesai içinde 15 dakikada ilk yanıtını almamış 4 kayıt.</p>
+</section>
+
+<section id="sahneler" aria-labelledby="sahne-baslik">
+  <div class="bolum">
+    <h2 id="sahne-baslik">Personelin ekranında ne görünüyor</h2>
+    <p>CareFlow panelinden alınan üç ekran görüntüsü, sentetik hasta kayıtlarını gösterir.</p>
+  </div>
+
+  <article class="sahne" id="sahne-1">
+    <div class="kirp">
+      <img src="ekran/taslak-rusca.png" alt="Panelde Rusça yazan hastanın detayı: gelen mesaj, taslağın üç kaynağı, Rusça taslak cevap, Onayla ve gönder ile Reddet düğmeleri.">
+      <span class="isaret" style="left:34%;top:36%" aria-hidden="true">1</span>
+      <span class="isaret" style="left:81%;top:46%" aria-hidden="true">2</span>
+      <span class="isaret" style="left:48%;top:70%" aria-hidden="true">3</span>
+    </div>
+    <div>
+      <p class="lbl">Sahne 1 · 10:45 · RU</p>
+      <h3>Rusça mesaj, Rusça taslak</h3>
+      <p class="ana">Taslak, ekranda listelenen üç bilgi bankası maddesiyle gelir.<br><span class="ceviri">Bu senaryoda gönderimler yerel kayda yazılır.</span></p>
+      <ol>
+        <li><span>Hasta Rusça yazıyor: değerlendirme için fotoğraf gönderebilir mi?</span></li>
+        <li><span>Personel taslağın dayandığı üç bilgi bankası maddesini taslak kutusunun üzerinde görür.</span></li>
+        <li><span>Personel taslağı düzenleyebilir, onaylayabilir veya reddedebilir.</span></li>
+      </ol>
+    </div>
+  </article>
+
+  <article class="sahne kirmizi" id="sahne-2">
+    <div class="kirp">
+      <img src="ekran/kirmizi-bayrak.png" alt="Panelde ameliyat sonrası ateş bildiren hastanın detayı: kırmızı bayrak satırı, taslak yok, Yükseltme ele alındı düğmesi.">
+      <span class="isaret" style="left:76%;top:28.6%" aria-hidden="true">1</span>
+      <span class="isaret" style="left:55%;top:35.5%" aria-hidden="true">2</span>
+      <span class="isaret" style="left:84%;top:23%" aria-hidden="true">3</span>
+    </div>
+    <div>
+      <p class="lbl" style="color:var(--red)">Sahne 2 · 16:30 · FR</p>
+      <h3>Kırmızı bayrak</h3>
+      <p class="ana">"Ameliyattan sonra dün akşamdan beri ateşim var." <span class="ceviri">(Fransızca mesajın çevirisi)</span><br>Kural bu mesajı ekibin öncelikli incelemesine ayırır.</p>
+      <ol>
+        <li><span>Ekrandaki "acil · kural" etiketi, işaretlemenin sabit kuralla yapıldığını gösterir.</span></li>
+        <li><span>Kayıt bekleyen yükseltmeler listesine alınır. Hazır yönlendirme mesajı canlandırmada yalnız yerel kayda yazılır.</span></li>
+        <li><span>Doktor ya da hemşire hastayla ilgilendiğinde bu düğmeyle yükseltmeyi kapatır.</span></li>
+      </ol>
+    </div>
+  </article>
+
+  <article class="sahne" id="sahne-3">
+    <div class="kirp">
+      <img src="ekran/maskeleme.png" alt="Panelde iki sütun: solda TC kimlik numarası ve telefon açık yazılı ham mesaj, sağda aynı mesajda [TC_NO] ve [TELEFON] yazan maskeli hâli.">
+      <span class="isaret" style="left:43%;top:32.5%" aria-hidden="true">1</span>
+      <span class="isaret" style="left:95%;top:31%" aria-hidden="true">2</span>
+      <span class="isaret" style="left:35%;top:38.1%" aria-hidden="true">3</span>
+    </div>
+    <div>
+      <p class="lbl">Sahne 3 · 11:20 · TR</p>
+      <h3>KVKK maskeleme</h3>
+      <p class="ana">Panel, sentetik ham mesajı ve maskeli karşılığını yan yana gösterir.</p>
+      <ol>
+        <li><span>Ham mesaj yerel veritabanında tutulur.</span></li>
+        <li><span>Modelin görebileceği kopyada kimlik ve telefon, [TC_NO] ve [TELEFON] etiketlerine dönüşür.</span></li>
+        <li><span>Personelin onayladığı yanıt, konuşmaya giden mesaj olarak eklenir (11:31).</span></li>
+      </ol>
+    </div>
+  </article>
+</section>
+</main>
+
+<div class="kapanis">
+  <p>CareFlow herhangi bir sağlık kuruluşuyla bağlantısı bulunmayan bağımsız bir teknik portföy projesidir.</p>
+  <p class="mono"><a href="../../README.md">Proje belgeleri</a></p>
+</div>
+</div>
+
+<script>
+(function(){
+  var p = new URLSearchParams(location.search).get("parca");
+  if (p) document.body.setAttribute("data-parca", p);
+
+  var KAGIT="#f5f2ea", MUREKKEP="#1c211f", SOLUK="#555d59";
+  var YOL = {
+    taslak:{ad:["Taslak →","personel onayı"], renk:"#0d5560", y:150},
+    atla:  {ad:["Atlandı","(tekrar)"], renk:"#8a8f8b", y:285},
+    bayrak:{ad:["Kırmızı bayrak","→ ekip incelemesi"], renk:"#b42318", y:350},
+    sablon:{ad:["Yalnız onaylı","şablon"], renk:"#a15c07", y:440}
+  };
+  // Kaynak: docs/demo-ciktisi.txt. et = etiket satırları; yon = hizalama; ex = etiketin x kayması; sira = ilk satırın sırası
+  var M = [
+    {t:"08:42", dil:"TR", yol:"taslak", et:["fiyat"], sira:1},
+    {t:"09:05", dil:"EN", yol:"taslak", et:["randevu"], sira:2},
+    {t:"09:30", dil:"AR", yol:"taslak", et:["fiyat"], sira:1},
+    {t:"10:10", dil:"FR", yol:"taslak", et:["işlem bilgisi"], sira:2, ex:8},
+    {t:"10:45", dil:"RU", yol:"taslak", et:["fotoğraf"], sira:1},
+    {t:"11:20", dil:"TR", yol:"taslak", et:["randevu","TC ve telefon maskelendi"], sira:3, vurgu:1},
+    {t:"12:00", dil:"EN", yol:"bayrak", et:["ameliyat sonrası","acil"], sira:1},
+    {t:"13:15", dil:"TR", yol:"sablon", et:["form · WhatsApp'ta yazmadı → şablon"], sira:1, yon:"end", ex:-8, kanal:"form"},
+    {t:"14:00", dil:"RU", yol:"taslak", et:["ameliyat sonrası","yüksek öncelik"], sira:1, yon:"start", ex:10},
+    {t:"14:00", dil:"",   yol:"atla", et:["aynı mesaj, kayıt yok"], sira:1, yon:"start", ex:10},
+    {t:"16:30", dil:"FR", yol:"bayrak", et:["ateş · acil"], sira:1, yon:"end", ex:-8},
+    {t:"dün 12:30", dil:"TR", yol:"sablon", et:["dünden yanıtsız → 13:35 şablon"], sira:1, at:"13:35", yon:"start", ex:8}
+  ];
+  function x(s){ if (s.indexOf("dün")===0) return 222; var a=s.split(":"); return 250 + (a[0]-8 + a[1]/60) * 735/9; }
+
+  var NS="http://www.w3.org/2000/svg", svg=document.getElementById("harita-svg");
+  function el(n, a, txt, ust){ var e=document.createElementNS(NS,n); for (var k in a) e.setAttribute(k,a[k]); if (txt!=null) e.textContent=txt; (ust||svg).appendChild(e); return e; }
+  // kâğıt renginde opak zeminli etiket: çizgiler yazıyı kesmez
+  function etiket(tx, ty, metin, yon, boy, renk, kalin){
+    var g=el("g",{});
+    var t=el("text",{x:tx,y:ty,"text-anchor":yon,"font-size":boy,fill:renk||MUREKKEP,"font-weight":kalin||400},metin,g);
+    var b=t.getBBox();
+    g.insertBefore(el("rect",{x:b.x-4,y:b.y-1,width:b.width+8,height:b.height+2,fill:KAGIT},null,g), t);
+  }
+
+  function ciz(){
+    var EKSEN=80;
+    for (var h=8; h<=17; h++){
+      var hx=x((h<10?"0":"")+h+":00");
+      el("line",{x1:hx,y1:EKSEN-6,x2:hx,y2:EKSEN+6,stroke:MUREKKEP,"stroke-width":1.5});
+      el("text",{x:hx,y:24,"text-anchor":h===17?"end":"middle","class":"m","font-size":15,fill:SOLUK},(h<10?"0":"")+h+":00");
+    }
+    el("text",{x:212,y:24,"text-anchor":"end","class":"m","font-size":15,fill:SOLUK},"dün");
+    el("line",{x1:214,y1:EKSEN,x2:985,y2:EKSEN,stroke:MUREKKEP,"stroke-width":2});
+    el("text",{x:0,y:EKSEN+7,"font-size":20,"font-weight":600,fill:MUREKKEP},"Gelen mesaj");
+    el("text",{x:0,y:58,"class":"m","font-size":14,fill:SOLUK},"dil");
+    Object.keys(YOL).forEach(function(k){
+      var Y=YOL[k], bas = k==="sablon" ? 222 : 250;
+      el("line",{x1:bas,y1:Y.y,x2:985,y2:Y.y,stroke:Y.renk,"stroke-width":k==="atla"?3:7,"stroke-linecap":"round","stroke-dasharray":k==="atla"?"2 9":""});
+      el("text",{x:0,y:Y.y-5,"font-size":20,"font-weight":600,fill:Y.renk},Y.ad[0]);
+      el("text",{x:0,y:Y.y+19,"font-size":20,"font-weight":600,fill:Y.renk},Y.ad[1]);
+    });
+    M.forEach(function(m){
+      var mx=x(m.t), Y=YOL[m.yol];
+      if (m.yol==="atla") el("line",{x1:mx,y1:YOL.taslak.y,x2:mx,y2:Y.y,stroke:Y.renk,"stroke-width":2.5,"stroke-dasharray":"5 5"});
+      else el("line",{x1:mx,y1:EKSEN,x2:mx,y2:Y.y,stroke:Y.renk,"stroke-width":2.5});
+    });
+    M.forEach(function(m){
+      var mx=x(m.t), Y=YOL[m.yol], dx=x(m.at||m.t);
+      if (m.at) el("circle",{cx:mx,cy:Y.y,r:5,fill:Y.renk});
+      el("circle",{cx:dx,cy:Y.y,r:9,fill:KAGIT,stroke:Y.renk,"stroke-width":3.5});
+    });
+    M.forEach(function(m){
+      var Y=YOL[m.yol], dx=x(m.at||m.t)+(m.ex||0), yon=m.yon||"middle";
+      m.et.forEach(function(s,i){
+        var ky=Y.y + 34 + (m.sira-1+i)*23;
+        etiket(dx, ky, s, yon, 18, (m.vurgu===i) ? "#0d5560" : MUREKKEP, (m.vurgu===i) ? 600 : 400);
+      });
+    });
+    M.forEach(function(m){
+      if (!m.dil) return;
+      var mx=x(m.t);
+      el("circle",{cx:mx,cy:EKSEN,r:7,fill:m.kanal==="form"?KAGIT:MUREKKEP,stroke:MUREKKEP,"stroke-width":2.5});
+      el("text",{x:mx,y:58,"text-anchor":"middle","class":"m","font-size":16,"font-weight":500,fill:MUREKKEP},m.dil+(m.t==="14:00"?" ×2":""));
+    });
+    el("circle",{cx:256,cy:499,r:6,fill:MUREKKEP});
+    el("text",{x:268,y:505,"font-size":16,fill:SOLUK},"WhatsApp");
+    el("circle",{cx:366,cy:499,r:6,fill:KAGIT,stroke:MUREKKEP,"stroke-width":2});
+    el("text",{x:378,y:505,"font-size":16,fill:SOLUK},"web formu");
+    el("text",{x:985,y:505,"text-anchor":"end","class":"m","font-size":15,fill:SOLUK},"17:00 gün sonu ↓");
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(ciz); else ciz();
+
+  var liste=document.getElementById("harita-liste");
+  M.slice().sort(function(a,b){ return (a.t.indexOf("dün")===0?-1:0) - (b.t.indexOf("dün")===0?-1:0) || a.t.localeCompare(b.t); })
+   .forEach(function(m){
+    var Y=YOL[m.yol], li=document.createElement("li");
+    li.style.setProperty("--c", Y.renk);
+    li.innerHTML='<span class="saat"></span><span><span class="yol"></span><span class="dil"></span><span class="ne"></span></span>';
+    li.querySelector(".saat").textContent=m.t;
+    li.querySelector(".yol").textContent=Y.ad.join(" ");
+    var d=li.querySelector(".dil"); if (m.dil) d.textContent=m.dil; else d.remove();
+    li.querySelector(".ne").textContent=m.et.join(" · ");
+    liste.appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>

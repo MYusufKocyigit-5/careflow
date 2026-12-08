@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareFlow · Hasta iletişim paneli</title>
+<meta name="description" content="CareFlow hasta iletişimi, personel onayı ve takip paneli. Sentetik verilerle çalışan bağımsız teknik portföy projesi.">
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; color: #1d2430; background: #f6f7f9; }
+  header { padding: 10px 16px; background: #fff; border-bottom: 1px solid #dde1e7; }
+  header h1 { font-size: 18px; margin: 0 0 6px; }
+  .marka { color: #0d5560; }
+  .ayarlar { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
+  .not { font-size: 12px; color: #667085; }
+  #metrikler { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; margin-top: 6px; }
+  #metrikler b { font-size: 15px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 440px); gap: 12px; padding: 12px; }
+  #pano { overflow-x: auto; display: grid; grid-template-columns: repeat(8, minmax(110px, 1fr)); gap: 6px; align-items: start; }
+  .sutun { background: #eceff3; border-radius: 6px; padding: 6px; min-height: 80px; }
+  .sutun h2 { font-size: 12px; margin: 0 0 6px; text-transform: uppercase; color: #475467; }
+  .kart { background: #fff; border: 1px solid #d0d5dd; border-radius: 5px; padding: 6px; margin-bottom: 6px;
+          font-size: 12px; cursor: pointer; }
+  .kart.acil { border-left: 4px solid #b42318; }
+  .kart.secili { outline: 2px solid #1d4ed8; }
+  #detay { background: #fff; border: 1px solid #dde1e7; border-radius: 6px; padding: 10px; font-size: 13px; }
+  .mesaj { border-top: 1px solid #eaecf0; padding: 6px 0; }
+  .ikili { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ikili div { background: #f9fafb; padding: 4px; border-radius: 4px; white-space: pre-wrap; }
+  .etiket { font-size: 11px; color: #667085; }
+  .bayrak { color: #b42318; font-weight: 600; }
+  textarea { width: 100%; min-height: 90px; font: inherit; box-sizing: border-box; }
+  button { margin: 4px 4px 0 0; }
+  #durum { color: #b42318; min-height: 1em; }
+  /* Telefon: pano üstte (yana kaydırılır), konuşma altta tam genişlik. */
+  @media (max-width: 760px) {
+    main { grid-template-columns: minmax(0, 1fr); }
+    .ikili { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="marka">CareFlow</span> · Hasta iletişim paneli</h1>
+  <div class="not">Bağımsız teknik portföy projesi. Herhangi bir sağlık kuruluşuyla bağlantısı yoktur. Yalnız sentetik veri kullanın.</div>
+  <div class="not ayarlar">
+    <label>Personel adı <input id="personel" value="Örnek görevli" size="13"></label>
+    <label>Panel anahtarı (varsa) <input id="anahtar" type="password" size="10"></label>
+  </div>
+  <div id="metrikler"></div>
+</header>
+<main>
+  <section id="pano"></section>
+  <section id="detay">Panodan bir konuşma seçin.</section>
+</main>
+<script>
+// Hasta metni güvenilmeyen veridir: sayfaya her zaman textContent ile yazılır, innerHTML ile değil.
+const ASAMALAR = ["yeni","yanitlandi","konsultasyon","teklif","operasyon","takip","kapandi","kayip"];
+// Veritabanında ASCII kod, ekranda Türkçe ad.
+const ASAMA_ADI = {yeni:"Yeni", yanitlandi:"Yanıtlandı", konsultasyon:"Konsültasyon", teklif:"Teklif", operasyon:"Operasyon", takip:"Takip", kapandi:"Kapandı", kayip:"Kayıp"};
+// Bağlantıyla kayıt açılabilsin: /?lead=6 (paylaşım ve ekran görüntüsü için).
+let seciliLead = Number(new URLSearchParams(location.search).get("lead")) || null;
+
+function el(etiket, metin, sinif) {
+  const e = document.createElement(etiket);
+  if (metin !== undefined && metin !== null) e.textContent = metin;
+  if (sinif) e.className = sinif;
+  return e;
+}
+
+async function api(yol, govde) {
+  const ayar = { headers: { "Content-Type": "application/json" } };
+  const anahtar = document.getElementById("anahtar").value;
+  if (anahtar) ayar.headers["X-Panel-Token"] = anahtar;
+  if (govde) { ayar.method = "POST"; ayar.body = JSON.stringify(govde); }
+  const yanit = await fetch(yol, ayar);
+  const veri = await yanit.json();
+  if (!yanit.ok) throw new Error(veri.detail || yanit.status);
+  return veri;
+}
+
+async function metrikleriGoster() {
+  const m = await api("/api/metrikler");
+  const kutu = document.getElementById("metrikler");
+  kutu.replaceChildren();
+  const alanlar = [["Açık lead", m.acik_lead], ["Onay bekleyen", m.onay_bekleyen_taslak],
+    ["Medyan ilk yanıt (dk)", m.medyan_ilk_yanit_dk ?? "-"], ["Doktora yükseltme", m.doktora_yukseltme],
+    ["Otomasyon hatası", m.otomasyon_hatasi], ["Sağlayıcı düşüşü", m.saglayici_dususu]];
+  for (const [ad, deger] of alanlar) {
+    const s = el("span", ad + ": "); s.appendChild(el("b", String(deger))); kutu.appendChild(s);
+  }
+}
+
+async function panoyuGoster() {
+  const leadler = await api("/api/leadler");
+  const pano = document.getElementById("pano");
+  pano.replaceChildren();
+  for (const asama of ASAMALAR) {
+    const sutun = el("div", null, "sutun");
+    sutun.appendChild(el("h2", ASAMA_ADI[asama]));
+    for (const l of leadler.filter(x => x.asama === asama)) {
+      const kart = el("div", null, "kart" + (l.yukseltildi === 1 ? " acil" : "") + (l.id === seciliLead ? " secili" : ""));
+      kart.appendChild(el("div", `#${l.id} ${l.ad || "(adsız)"}`));
+      kart.appendChild(el("div", `${l.kanal} · ${l.dil || "?"}` + (l.bekleyen ? ` · ${l.bekleyen} taslak` : ""), "etiket"));
+      if (l.yukseltildi === 1) kart.appendChild(el("div", "Yükseltme bekliyor", "bayrak"));
+      kart.onclick = () => { seciliLead = l.id; yenile(); };
+      sutun.appendChild(kart);
+    }
+    pano.appendChild(sutun);
+  }
+}
+
+async function detayiGoster() {
+  const kutu = document.getElementById("detay");
+  if (!seciliLead) return;
+  const d = await api(`/api/leadler/${seciliLead}`);
+  kutu.replaceChildren();
+  kutu.appendChild(el("h3", `#${d.lead.id} ${d.lead.ad || "(adsız)"} · ${ASAMA_ADI[d.lead.asama] || d.lead.asama}`));
+  kutu.appendChild(el("div", `Kanal: ${d.lead.kanal} · Dil: ${d.lead.dil} · Rıza: ${d.lead.riza_durumu}`, "etiket"));
+  kutu.appendChild(el("div", "", "")).id = "durum";
+  if (d.lead.yukseltildi === 1) {
+    const ele = el("button", "Yükseltme ele alındı (doktor/hemşire hastayla ilgilendi)");
+    ele.onclick = () => islem(() => api(`/api/leadler/${seciliLead}/yukseltme-ele-alindi`, { personel: personel() }));
+    kutu.appendChild(ele);
+  }
+
+  for (const m of d.mesajlar) {
+    const blok = el("div", null, "mesaj");
+    const bas = `${m.zaman.slice(0,16).replace("T"," ")} · ${m.yon}` +
+      (m.yon === "gelen" ? ` · ${m.niyet} · ${m.aciliyet} · ${m.saglayici}` : "");
+    blok.appendChild(el("div", bas, "etiket"));
+    if (m.kirmizi_bayrak) blok.appendChild(el("div", "KIRMIZI BAYRAK: otomatik taslak yok; bekleyen yükseltmeler listesinde, hastaya 112 cümlesi gitti", "bayrak"));
+    const ikili = el("div", null, "ikili");
+    const ham = el("div"); ham.appendChild(el("div", "Ham (yalnız yerel DB)", "etiket")); ham.appendChild(el("span", m.ham_metin));
+    const mask = el("div"); mask.appendChild(el("div", "Maskeli (dışarı giden)", "etiket")); mask.appendChild(el("span", m.maskeli_metin));
+    ikili.append(ham, mask);
+    blok.appendChild(ikili);
+    kutu.appendChild(blok);
+  }
+
+  for (const t of d.taslaklar) {
+    const blok = el("div", null, "mesaj");
+    blok.appendChild(el("div", `Taslak #${t.id} · ${t.durum}` + (t.teslim_durumu ? ` · teslim: ${t.teslim_durumu}` : "") + (t.karar_veren ? ` · ${t.karar_veren}` : ""), "etiket"));
+    blok.appendChild(el("div", "Kaynaklar: " + (t.kaynaklar.join(", ") || "-"), "etiket"));
+    if (t.durum === "bekliyor") {
+      const alan = el("textarea"); alan.value = t.metin; blok.appendChild(alan);
+      const onay = el("button", "Onayla ve gönder");
+      onay.onclick = () => islem(() => api(`/api/taslaklar/${t.id}/onayla`,
+        { personel: personel(), metin: alan.value !== t.metin ? alan.value : null }));
+      const red = el("button", "Reddet");
+      red.onclick = () => islem(() => api(`/api/taslaklar/${t.id}/reddet`, { personel: personel() }));
+      blok.append(onay, red);
+    } else {
+      blok.appendChild(el("div", t.metin));
+    }
+    kutu.appendChild(blok);
+  }
+
+  const sablon = el("div", null, "mesaj");
+  sablon.appendChild(el("div", "Onaylı şablon gönder (24 saat penceresi kapalıyken tek yol)", "etiket"));
+  for (const ad of ["yeniden_iletisim", "form_karsilama", "randevu_hatirlatma"]) {
+    const b = el("button", ad);
+    b.onclick = () => islem(() => api(`/api/leadler/${seciliLead}/sablon`, { personel: personel(), sablon: ad }));
+    sablon.appendChild(b);
+  }
+  const asamaSec = el("select");
+  for (const a of ASAMALAR) { const o = el("option", ASAMA_ADI[a]); o.value = a; if (a === d.lead.asama) o.selected = true; asamaSec.appendChild(o); }
+  const asamaBtn = el("button", "Aşamayı değiştir");
+  asamaBtn.onclick = () => islem(() => api(`/api/leadler/${seciliLead}/asama`, { personel: personel(), asama: asamaSec.value }));
+  sablon.append(el("div", "Aşama", "etiket"), asamaSec, asamaBtn);
+  kutu.appendChild(sablon);
+
+  const gunluk = el("details");
+  gunluk.appendChild(el("summary", `Olay günlüğü (${d.olaylar.length})`));
+  for (const o of d.olaylar) gunluk.appendChild(el("div", `${o.zaman.slice(0,16).replace("T"," ")} · ${o.aktor} · ${o.tur}`, "etiket"));
+  kutu.appendChild(gunluk);
+}
+
+function personel() { return document.getElementById("personel").value || "personel"; }
+
+async function islem(fonk) {
+  try { await fonk(); await yenile(); }
+  catch (h) { document.getElementById("durum").textContent = h.message; }
+}
+
+async function yenile() {
+  try { await Promise.all([metrikleriGoster(), panoyuGoster()]); await detayiGoster(); }
+  catch (h) { document.getElementById("detay").textContent = "Hata: " + h.message; }
+}
+yenile();
+</script>
+</body>
+</html>
